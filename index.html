@@ -35,6 +35,7 @@
     });
 })();
 </script>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%23FFB300'%3E%3Cellipse cx='32' cy='10' rx='6' ry='11'/%3E%3Cellipse cx='32' cy='54' rx='6' ry='11'/%3E%3Cellipse cx='10' cy='32' rx='11' ry='6'/%3E%3Cellipse cx='54' cy='32' rx='11' ry='6'/%3E%3Cellipse cx='16.5' cy='16.5' rx='6' ry='11' transform='rotate(-45 16.5 16.5)'/%3E%3Cellipse cx='47.5' cy='47.5' rx='6' ry='11' transform='rotate(-45 47.5 47.5)'/%3E%3Cellipse cx='47.5' cy='16.5' rx='6' ry='11' transform='rotate(45 47.5 16.5)'/%3E%3Cellipse cx='16.5' cy='47.5' rx='6' ry='11' transform='rotate(45 16.5 47.5)'/%3E%3C/g%3E%3Ccircle cx='32' cy='32' r='11' fill='%238D6E00'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.json">
 <script src="hanzi-data.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5.0/dist/hanzi-writer.min.js"></script>
@@ -1319,7 +1320,7 @@
 <style id="optional-coin-ui-hidden">
 /* 金币功能仅隐藏界面，所有数据结构、计算、保存和同步逻辑均保留。
    需要恢复时删除本样式块即可。 */
-#sunPill, #sunAnchor, .fly-sun, .fly-sun-away,
+#sunPill, #sunAnchor, .fly-sun, .fly-sun-away, .streak-pill,
 .subject-tab[data-tab="shop"], #panel-shop, #adminPanelShop, #adminPanelSun,
 .task-info .t-sun, .at-meta,
 #taskEditModal .form-field:has(#taskEditSun),
@@ -1370,7 +1371,7 @@
       </div>
     </div>
     <div class="stats">
-      <div class="date-nav"><button class="date-nav-btn" id="studentPrevDay" title="前一天">‹</button><button class="cal-btn" id="calBtn" title="切换日期"><span class="cal-icon">📅</span><span class="cal-day-number" id="studentCalDay">15</span><span class="cal-dot"></span></button><button class="date-nav-btn" id="studentNextDay" title="后一天">›</button><button class="date-nav-btn date-nav-today" id="studentTodayBtn">今天</button></div>
+      <div class="date-nav"><button class="date-nav-btn" id="studentPrevDay" title="前一天">‹</button><button class="cal-btn" id="calBtn" title="切换日期"><span class="cal-icon">📅</span><span class="cal-day-number" id="studentCalDay">15</span><span class="cal-dot"></span></button><button class="date-nav-btn" id="studentNextDay" title="后一天">›</button><button class="date-nav-btn date-nav-today" id="studentTodayBtn">今天</button><button class="date-nav-btn date-nav-today" id="studentSyncBtn" title="从云端下载最新作业">同步</button></div>
       <div class="pill sun-pill" id="sunPill">💰 <span id="sunCount">0</span>个</div>
       <div class="pill streak-pill">🔥 <span id="streakCount">0</span>天</div>
     </div>
@@ -1737,6 +1738,7 @@
     <div class="admin-header">
       <h2>🔑 家长管理面板</h2>
       <div class="admin-header-date">
+        <button class="aa-btn" id="adminHeaderUploadBtn" type="button" title="强制上传本地作业到云端">📤 上传</button>
         <button class="date-nav-btn" id="adminPrevDay" title="前一天">‹</button>
         <button class="cal-btn" id="adminCalDay" type="button" title="当前日期" style="width:40px;height:40px"><span class="cal-icon">📅</span><span class="cal-day-number" id="adminCalDayNumber">15</span></button>
         <button class="date-nav-btn" id="adminNextDay" title="后一天">›</button>
@@ -6773,7 +6775,33 @@ function exitAdminMode(){
   document.body.style.paddingBottom = '';
 }
 $('adminExitBtn').addEventListener('click', exitAdminMode);
-$('adminCloseBtn').addEventListener('click', exitAdminMode);
+async function forceUploadAndReport(){
+  if(!dataRef){ toast('⚠️ 云端未连接，无法上传'); return false; }
+  setSyncEnabled(true);
+  if(!cloudListener) startCloudSync();
+  if(typeof updateToggleSyncBtn==='function') updateToggleSyncBtn();
+  updateSyncInfo('正在强制上传…');
+  const ok = await uploadToCloud(true);
+  if(ok){
+    updateSyncInfo('上传成功');
+    toast('✅ 作业内容已强制上传到云端');
+  }else{
+    updateSyncInfo('上传失败：'+(lastCloudUploadError || '请检查网络'));
+    toast('⚠️ 强制上传失败：'+(lastCloudUploadError || '请检查网络或云端权限'), 3800);
+  }
+  return ok;
+}
+$('adminHeaderUploadBtn').addEventListener('click', forceUploadAndReport);
+$('adminCloseBtn').addEventListener('click', async () => {
+  const btn=$('adminCloseBtn'); if(btn.dataset.busy==='1') return;
+  btn.dataset.busy='1'; btn.disabled=true;
+  try{
+    await forceUploadAndReport();
+    // 上传动作已执行，避免退出函数再次启动一轮重复上传。
+    adminEntrySnapshot = getEditableStateForCompare();
+    exitAdminMode();
+  }finally{ btn.dataset.busy='0'; btn.disabled=false; }
+});
 $('eyeRestBtn').addEventListener('click', () => {
   const L = state.live;
   if(!L.eyeActive) return;
@@ -8176,6 +8204,22 @@ function updateAdminCalendarDate(){
 $('studentPrevDay').addEventListener('click', e => { e.stopPropagation(); shiftSelectedDate(-1); });
 $('studentNextDay').addEventListener('click', e => { e.stopPropagation(); shiftSelectedDate(1); });
 $('studentTodayBtn').addEventListener('click', e => { e.stopPropagation(); switchDate(todayStr()); });
+$('studentSyncBtn').addEventListener('click', async e => {
+  e.stopPropagation();
+  const btn=$('studentSyncBtn'); if(btn.dataset.busy==='1') return;
+  if(!dataRef){ toast('⚠️ 云端未连接，暂时无法下载作业'); return; }
+  btn.dataset.busy='1'; btn.disabled=true; btn.textContent='…';
+  try{
+    const result=await readCloudOnce();
+    if(result.state==='has-data' && result.data && result.data.days && Object.keys(result.data.days).length){
+      lastPushedUpdatedAt=0; lastRemoteUpdatedAt=0;
+      applyRemoteState(result.data);
+      toast('✅ 已从云端下载最新作业');
+    }else if(result.state==='empty') toast('⚠️ 云端暂无作业数据');
+    else toast('⚠️ 下载失败，请检查网络连接');
+  }catch(err){ console.error('学生端下载作业失败',err); toast('⚠️ 下载失败：'+(err.message||'网络异常')); }
+  finally{ btn.dataset.busy='0'; btn.disabled=false; btn.textContent='同步'; }
+});
 $('adminPrevDay').addEventListener('click', () => shiftSelectedDate(-1));
 $('adminNextDay').addEventListener('click', () => shiftSelectedDate(1));
 $('adminCalDay').addEventListener('click', () => {
