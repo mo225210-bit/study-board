@@ -6187,59 +6187,7 @@ $('paperPrintBtn').addEventListener('click', () => {
     + '@page{size:A4 portrait;margin:0}'
     + 'html,body{margin:0!important;padding:0!important;width:210mm;height:auto;min-height:0;background:#fff;overflow:visible;position:relative}'
     + 'img{display:block;width:105mm!important;max-width:105mm!important;height:auto!important;max-height:none!important;object-fit:contain;object-position:top left;margin:0!important;padding:0;border:0;page-break-after:avoid;page-break-inside:avoid;break-inside:avoid;position:absolute;left:0;top:0}'
-    + '</style></head><body><img src="'+paper.data+'">
-<style id="student-width-and-word-spacing-fix-v1">
-  /* 学生页面占满可用屏幕宽度，不再限制为固定最大宽度 */
-  #appRoot.app {
-    width: 100% !important;
-    max-width: none !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-    box-sizing: border-box !important;
-  }
-
-  /* 每个词语作为独立项目，防止前后词语被压缩挤在一起 */
-  #appRoot .word-after {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    justify-content: center !important;
-    column-gap: 8px !important;
-    row-gap: 8px !important;
-    min-width: 0 !important;
-  }
-  #appRoot .word-after .word-item {
-    display: inline-flex !important;
-    flex: 0 0 auto !important;
-    flex-shrink: 0 !important;
-    width: max-content !important;
-    max-width: 100% !important;
-    min-width: max-content !important;
-    box-sizing: border-box !important;
-    position: relative !important;
-    padding-right: 24px !important;
-    margin: 0 !important;
-  }
-  #appRoot .word-after .word-item > .wg-item {
-    flex: 0 0 auto !important;
-    min-width: 0 !important;
-  }
-  #appRoot .word-after .word-item > .mizi-speaker {
-    right: 0 !important;
-    left: auto !important;
-  }
-
-  @media (max-width: 600px) {
-    #appRoot.app {
-      width: 100% !important;
-      max-width: 100% !important;
-      padding-left: 6px !important;
-      padding-right: 6px !important;
-    }
-  }
-</style>
-
-</body></html>');
+    + '</style></head><body><img src="'+paper.data+'"></body></html>');
   doc.close();
 });
 $('uploadChinesePaperBtn').addEventListener('click', openChinesePaperPreview);
@@ -9575,8 +9523,8 @@ function saveTaskBlank(task, idx, value, soft){
 #appRoot .task-card.task-type-preview > .char-grid:not(.preview-recognize-grid) > .char-card .char-info {font-size:18px !important}
 </style>
 
-<style id="student-width-and-word-spacing-fix-v1">
-  /* 学生页面占满可用屏幕宽度，不再限制为固定最大宽度 */
+<style id="student-width-and-word-spacing-fix-v2">
+  /* 学生页面占满可用屏幕宽度 */
   #appRoot.app {
     width: 100% !important;
     max-width: none !important;
@@ -9585,7 +9533,7 @@ function saveTaskBlank(task, idx, value, soft){
     box-sizing: border-box !important;
   }
 
-  /* 每个词语作为独立项目，防止前后词语被压缩挤在一起 */
+  /* 词语按独立项目排列，防止相邻词语挤压重叠 */
   #appRoot .word-after {
     display: flex !important;
     flex-wrap: wrap !important;
