@@ -1315,6 +1315,34 @@
   .admin-clear-records-btn:active{transform:translateY(1px)!important;box-shadow:0 1px 0 #b71c1c!important}
   @media(max-width:480px){.admin-clear-head{gap:4px!important;font-size:15px!important}.admin-clear-records-btn{font-size:11px!important;padding:5px 6px!important}}
 </style>
+
+<style id="optional-coin-ui-hidden">
+/* 金币功能仅隐藏界面，所有数据结构、计算、保存和同步逻辑均保留。
+   需要恢复时删除本样式块即可。 */
+#sunPill, #sunAnchor, .fly-sun, .fly-sun-away,
+.subject-tab[data-tab="shop"], #panel-shop, #adminPanelShop, #adminPanelSun,
+.task-info .t-sun, .at-meta,
+#taskEditModal .form-field:has(#taskEditSun),
+#taskEditModal #taskEditPenaltyWrap,
+.admin-add-row:has(#unitPreviewSun) #unitPreviewSun,
+.admin-add-row:has(#unitPreviewSun) #unitPreviewSun + .aa-unit,
+.admin-add-row:has(#unitWordgroupSun) #unitWordgroupSun,
+.admin-add-row:has(#unitWordgroupSun) #unitWordgroupSun + .aa-unit,
+.admin-add-row:has(#unitCopySun) #unitCopySun,
+.admin-add-row:has(#unitCopySun) #unitCopySun + .aa-unit,
+.admin-add-row:has(#unitRecognizeSun) #unitRecognizeSun,
+.admin-add-row:has(#unitRecognizeSun) #unitRecognizeSun + .aa-unit,
+.admin-add-row:has(#adminAddChineseSun) #adminAddChineseSun,
+.admin-add-row:has(#adminAddChineseSun) #adminAddChineseSun + .aa-unit,
+.admin-add-row:has(#adminAddMathSun) #adminAddMathSun,
+.admin-add-row:has(#adminAddMathSun) #adminAddMathSun + .aa-unit,
+.admin-add-row:has(#adminAddEnglishSun) #adminAddEnglishSun,
+.admin-add-row:has(#adminAddEnglishSun) #adminAddEnglishSun + .aa-unit,
+.quick-row .quick-sun, .quick-row .quick-sun + .aa-unit,
+.admin-add-row label:has(#adminAddChinesePenalty),
+.admin-add-row label:has(#adminAddMathPenalty),
+.admin-add-row label:has(#adminAddEnglishPenalty) { display:none !important; }
+</style>
 </head>
 
 
@@ -5405,7 +5433,7 @@ function updateDogBar(){
     trackEl.className = 'track chomping'; setDogProgress(1);
     trackFill.className = 'track-fill'; trackFill.style.width = ((1 - frac) * 100) + '%';
     trackTime.className = 'track-time chomping'; trackTime.textContent = fmtMs(left);
-    timerHint.innerHTML = '⏰ <span class="chomp-t">已超时</span> · 已扣 '+rt.rounds+' 个金币 · 满 1 分钟再扣 1 个';
+    timerHint.innerHTML = '⏰ <span class="chomp-t">已超时</span> · 满 1 分钟继续计时';
     return;
   }
   trackEl.className = 'track';
@@ -5537,7 +5565,7 @@ function tick(){
         L.leftAtStart = OVERDUE_MINUTE_MS; L.startedAt = now;
         L.soundSeq = (L.soundSeq || 0) + 1; L.soundKind = 'round';
         pushLive();
-        toast('⏰ 任务超时啦！<br>每超时 1 分钟扣 1 个金币 💰', 3000);
+        toast('⏰ 任务超时啦！', 3000);
       } else {
         L.rounds = (L.rounds || 0) + 1;
         L.leftAtStart = OVERDUE_MINUTE_MS; L.startedAt = now;
@@ -5550,7 +5578,7 @@ function tick(){
         bumpPill(sunPillEl); flySunAway(1);
         setTimeout(() => { sunAnchor.classList.remove('eaten'); }, 650);
         setTimeout(() => { if(L.status === 'running' && L.overdue){ dogEl.classList.remove('chomp'); dogEl.classList.add('running'); } }, 600);
-        toast('⏰ 超时 ' + L.rounds + ' 分钟，扣掉 1 个金币 💰', 3000);
+        toast('⏰ 已超时 ' + L.rounds + ' 分钟', 3000);
         pushLive();
       }
     }
@@ -5914,7 +5942,7 @@ function completeTask(id){
     r.el.classList.add('card-just-done');
     setTimeout(() => { try{ r.el.classList.remove('card-just-done'); }catch(e){} }, 700);
   })();
-  toast('✅ 「'+escapeHtml(task.text)+'」完成！<br>结算 +'+reward+' 个 💰', 2400);
+  toast('✅ 「'+escapeHtml(task.text)+'」完成！', 2400);
 
   const remaining = allTasks().filter(t => !t.done);
   if(!remaining.length){
@@ -7362,7 +7390,7 @@ function renderAdminTaskList(subject, listId, badgeId){
       <div class="at-check ${t.done?'done':''}" data-toggle="${escapeAttr(t.id)}">✓</div>
       <span class="task-order-num">${taskIndex + 1}.</span>
       <div class="at-text ${t.done?'done':''}">${escapeHtml(String(t.text).replace(/\n/g, ' ⏎ '))}</div>
-      <div class="at-meta">⏱${t.minutes}分钟 · 💰${t.sun}个</div>
+      <div class="at-meta">⏱${t.minutes}分钟</div>
       <button class="at-del" data-del="${escapeAttr(t.id)}" data-subject="${subject}">删除</button>
     </div>
   `).join('');
