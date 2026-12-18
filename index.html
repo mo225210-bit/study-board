@@ -4580,16 +4580,15 @@ function renderSubjectCards(subject, listEl){
     stars.textContent = '★'.repeat(st)+'☆'.repeat(5-st);
     const minEl = document.createElement('span'); minEl.className = 't-min';
     minEl.textContent = '⏱ '+task.minutes+'分钟';
-    const durationEl = document.createElement('span');
-    durationEl.className = 'task-duration-prefix';
-    durationEl.textContent = ' '+task.minutes+'分钟';
-    textEl.appendChild(durationEl);
     const sunEl = document.createElement('span'); sunEl.className = 't-sun';
     sunEl.textContent = '💰 '+task.sun+'个';
     const timeEl = document.createElement('span'); timeEl.className = 't-time';
     timeEl.textContent = task.done ? '✓ 已完成' : (task.minutes+'分钟');
-    info.appendChild(sunEl);
-    body.appendChild(textEl); body.appendChild(info);
+    textEl.appendChild(document.createTextNode(' '));
+    minEl.className = 't-min t-min-inline';
+    minEl.textContent = task.minutes + '分钟';
+    textEl.appendChild(minEl);
+    body.appendChild(textEl);
     top.appendChild(cb); top.appendChild(orderNum); top.appendChild(body);
 
     const actions = document.createElement('div'); actions.className = 'card-actions';
@@ -4688,7 +4687,7 @@ function renderSubjectCards(subject, listEl){
 
     if(task.type === 'preview' && Array.isArray(task.chars) && task.chars.length){
       const grid = document.createElement('div');
-      grid.className = 'char-grid preview-writing-grid';
+      grid.className = 'char-grid';
       grid.dataset.taskId = task.id;
       grid.innerHTML = task.chars.map(c => renderCharCard(c, task)).join('');
       card.appendChild(grid);
@@ -9861,11 +9860,7 @@ function saveTaskBlank(task, idx, value, soft){
   let weatherCache = null, weatherCacheAt = 0, weatherLoading = false;
   async function getHangzhouWeather(){
     if(weatherCache && Date.now()-weatherCacheAt < 20*60*1000) return weatherCache;
-    if(weatherLoading){
-      await new Promise(resolve => setTimeout(resolve, 350));
-      if(weatherCache) return weatherCache;
-      if(weatherLoading) return null;
-    }
+    if(weatherLoading) return null;
     weatherLoading = true;
     try{
       const url = 'https://api.open-meteo.com/v1/forecast?latitude=30.25&longitude=120.17&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=Asia%2FShanghai&forecast_days=7';
@@ -9882,57 +9877,49 @@ function saveTaskBlank(task, idx, value, soft){
     }finally{weatherLoading = false;}
   }
   function renderWeatherMarkup(headers, daily){
-    // Excel 课程表第 3～7 列固定对应周一至周五，天气紧贴课程表并与五个星期列对齐。
-    const weekdays = [1,2,3,4,5].map((dow,i) => ({ label:'周'+['一','二','三','四','五'][i], dow }));
-    const title = '<div class="tt-weather-title-cell"><span class="tt-weather-title">🌤️ 杭州上城区天气</span><button type="button" id="ttWeatherRefresh" class="tt-weather-refresh">↻ 刷新</button></div>';
-    const editTip = '<div class="tt-edit-tip">💡 长按任意格子（时间 / 项目 / 课程）可直接修改，改完自动存到本机与云端</div>';
-    if(!daily) return '<div class="tt-weather-wrap"><div class="tt-weather-grid">'+title+'<div class="tt-weather-state tt-weather-span">天气暂时无法获取，请检查网络后点击刷新</div></div></div>'+editTip;
+    // Excel 课程表第 3～7 列固定对应周一至周五。
+    const weekdays = (headers || []).slice(0,5).map((h,i) => ({ label:'周'+['一','二','三','四','五'][i], dow:i+1 }));
+    const title = '<div class="tt-weather-title">🌤️ 杭州上城区天气</div>';
+    if(!daily) return '<div class="tt-weather-wrap"><div class="tt-weather-grid"><div class="tt-weather-title-cell">'+title+'</div><div class="tt-weather-state tt-weather-span">天气加载失败，请检查网络后刷新页面</div></div></div>';
     const cards = weekdays.map(h => {
       let idx = -1;
       for(let i=0;i<daily.time.length;i++){
-        // Open-Meteo 的日期为上海当地日期，直接按日期构造本地中午，避免 UTC 跨日。
-        const parts = String(daily.time[i]).split('-').map(Number);
-        const dow = new Date(parts[0], parts[1]-1, parts[2]).getDay();
-        if(dow === h.dow){ idx=i; break; }
+        const dt = new Date(daily.time[i]+'T12:00:00+08:00');
+        if(dt.getDay() === h.dow){ idx=i; break; }
       }
       if(idx < 0) return '<div class="tt-weather-day"><div class="tt-weather-weekday">'+h.label+'</div><div class="tt-weather-state">暂无预报</div></div>';
       const code = Number(daily.weather_code[idx]);
       const desc = weatherCodeMap[code] || ['🌡️','天气'];
       const max = Math.round(Number(daily.temperature_2m_max[idx]));
       const min = Math.round(Number(daily.temperature_2m_min[idx]));
-      const wind = Number(daily.wind_speed_10m_max && daily.wind_speed_10m_max[idx] || 0);
+      const wind = Number(daily.wind_speed_10m_max[idx] || 0);
       const rain = daily.precipitation_probability_max && daily.precipitation_probability_max[idx] != null
-        ? '降水 '+Math.round(Number(daily.precipitation_probability_max[idx]))+'%' : '降水暂无';
-      const dt = String(daily.time[idx]).slice(5).replace('-', '/');
+        ? '降水'+Math.round(Number(daily.precipitation_probability_max[idx]))+'%' : '';
+      const dt = daily.time[idx].slice(5).replace('-', '/');
       return '<div class="tt-weather-day">'+
-        '<div class="tt-weather-date-line">'+h.label+' '+escapeWeather(dt)+'</div>'+ 
+        '<div class="tt-weather-weekday">'+h.label+'</div>'+ 
+        '<div class="tt-weather-date">'+escapeWeather(dt)+'</div>'+ 
         '<div class="tt-weather-icon">'+desc[0]+'</div>'+ 
         '<div class="tt-weather-condition">'+escapeWeather(desc[1])+'</div>'+ 
-        '<div class="tt-weather-temp-rain"><span>'+max+'° / '+min+'°</span><span>'+escapeWeather(rain)+'</span></div>'+ 
+        '<div class="tt-weather-temp">'+max+'° / '+min+'°</div>'+ 
+        (rain ? '<div class="tt-weather-date">'+escapeWeather(rain)+'</div>' : '')+ 
         '<div class="tt-weather-clothes">👕 '+escapeWeather(clothingAdvice(min,code,wind))+'</div>'+ 
       '</div>';
     }).join('');
-    return '<div class="tt-weather-wrap"><div class="tt-weather-grid">'+title+cards+'</div><div class="tt-weather-state">温度为最高 / 最低气温 · 数据来源：Open-Meteo</div></div>'+editTip;
+    return '<div class="tt-weather-wrap"><div class="tt-weather-grid"><div class="tt-weather-title-cell">'+title+'</div>'+cards+'</div><div class="tt-weather-state">数据来源：Open-Meteo · 预报随日期自动更新</div></div>';
   }
-  async function refreshWeather(force){
+  async function refreshWeather(){
     const wrap = document.getElementById('ttWeatherWrap');
     if(!wrap) return;
     const headers = (typeof state !== 'undefined' && state && state.timetable && state.timetable.headers) || [];
-    const oldButton = document.getElementById('ttWeatherRefresh');
-    if(oldButton){ oldButton.disabled = true; oldButton.textContent = '刷新中…'; }
-    wrap.innerHTML = '<div class="tt-weather-wrap"><div class="tt-weather-grid"><div class="tt-weather-title-cell"><span class="tt-weather-title">🌤️ 杭州上城区天气</span><button type="button" id="ttWeatherRefresh" class="tt-weather-refresh" disabled>刷新中…</button></div><div class="tt-weather-state tt-weather-span">正在获取今日气温、天气和穿搭建议…</div></div></div><div class="tt-edit-tip">💡 长按任意格子（时间 / 项目 / 课程）可直接修改，改完自动存到本机与云端</div>';
-    if(force){ weatherCache = null; weatherCacheAt = 0; }
+    wrap.innerHTML = '<div class="tt-weather-wrap"><div class="tt-weather-title">🌤️ 杭州上城区天气</div><div class="tt-weather-state">正在获取天气预报…</div></div>';
     const daily = await getHangzhouWeather();
+    if(!document.getElementById('ttWeatherWrap')) return;
     const current = document.getElementById('ttWeatherWrap');
-    if(!current) return;
     current.innerHTML = renderWeatherMarkup(headers,daily);
-    const btn = document.getElementById('ttWeatherRefresh');
-    if(btn) btn.addEventListener('click', function(){ refreshWeather(true); });
   }
   // renderTimetable 每次生成课程表后都会调用这个函数；先挂到 window 供主程序调用。
   window.refreshStudentTimetableWeather = refreshWeather;
-  // 主程序可能在本脚本加载前已完成首次课程表渲染，因此这里主动启动首次天气加载。
-  setTimeout(function(){ refreshWeather(false); }, 0);
 
   // 中文语音：优先选用普通话（zh-CN）语音，等待浏览器语音列表加载，避免取消后立即 speak 丢音。
   let speechQueueTimer = null;
@@ -9966,101 +9953,300 @@ function saveTaskBlank(task, idx, value, soft){
 })();
 </script>
 
-<style id="student-hide-word-speakers-v1">
-#appRoot .mizi-speaker{display:none !important}
-</style>
-<style id="student-layout-density-weather-v2">
-/* 作业标题后紧跟预计用时，压缩卡片纵向空间 */
-#appRoot .task-duration-prefix{display:inline;font-size:12px;font-weight:800;color:#5b7a5b;white-space:nowrap;margin-left:4px}
-#appRoot .task-info{display:none !important}
-/* 预习生字每行 3 个；抄写词语每行 6 个 */
-#appRoot .char-grid:not(.copy-word-grid){display:grid !important;grid-template-columns:repeat(3,minmax(0,1fr)) !important;}
-#appRoot .char-grid.copy-word-grid{display:grid !important;grid-template-columns:repeat(6,minmax(0,1fr)) !important;column-gap:8px !important;row-gap:10px !important}
-#appRoot .copy-word-grid > .char-card.wordgroup-card{min-width:0 !important;max-width:100% !important}
-/* 天气标题与刷新按钮 */
-#appRoot .tt-weather-title-cell{grid-column:1 / span 2;display:flex;align-items:center;justify-content:center;gap:8px;padding:6px;background:#F7F4FD;border-right:1px solid #D9D9D9;border-bottom:1px solid #D9D9D9}
-#appRoot .tt-weather-title{margin:0;text-align:center;font-size:12px;font-weight:900;color:#5E35B1}
-#appRoot .tt-weather-refresh{border:1px solid #b9a4d8;border-radius:7px;background:#fff;color:#5E35B1;font-family:inherit;font-size:11px;font-weight:700;padding:4px 7px;white-space:nowrap;cursor:pointer}
-#appRoot .tt-weather-refresh:disabled{opacity:.55;cursor:wait}
-#appRoot .tt-weather-span{grid-column:3 / span 5;border:1px solid #D9D9D9;border-top:0;background:#F7F4FD}
-@media(max-width:650px){
- #appRoot .char-grid.copy-word-grid{grid-template-columns:repeat(6,minmax(0,1fr)) !important;column-gap:3px !important;row-gap:7px !important}
- #appRoot .char-grid:not(.copy-word-grid){grid-template-columns:repeat(3,minmax(0,1fr)) !important}
- #appRoot .tt-weather-title-cell{gap:3px;padding:4px 2px}
- #appRoot .tt-weather-title{font-size:10px}
- #appRoot .tt-weather-refresh{font-size:10px;padding:3px 4px}
-}
-</style>
+</body></html>
 
-<style id="student-final-layout-corrections-v2">
-/* 仅预习生字（偏旁、笔画、页码）改为每行3字；下方会识字保持原布局。 */
-#appRoot .char-grid.preview-writing-grid{
+
+<style id="student-final-layout-fixes-20261218">
+/* 学生页隐藏所有字词发音喇叭，语音逻辑保留，方便以后恢复。 */
+#appRoot .mizi-speaker,
+#appRoot button.mizi-speaker,
+#appRoot .word-after .mizi-speaker { display:none !important; }
+
+/* 抄写词语：每行六组。 */
+#appRoot .char-grid.copy-word-grid {
   display:grid !important;
-  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  grid-template-columns:repeat(6,minmax(0,1fr)) !important;
+  justify-content:stretch !important;
   justify-items:center !important;
   align-items:start !important;
   column-gap:8px !important;
-  row-gap:8px !important;
+  row-gap:12px !important;
   width:100% !important;
+  max-width:100% !important;
 }
-#appRoot .preview-writing-grid > .char-card{
+#appRoot .copy-word-grid > .char-card.wordgroup-card {
   width:100% !important;
   min-width:0 !important;
   max-width:100% !important;
-}
-/* 天气表格采用与课程表相同的圆角外框、白色描边和阴影。 */
-#appRoot .tt-weather-wrap{
   margin:0 !important;
-  padding:0 !important;
+}
+#appRoot .copy-word-grid .wordgroup-card .mizi,
+#appRoot .copy-word-grid .wordgroup-card .mizi.small {
+  max-width:100%;
+}
+
+/* 预计用时与标题同一行，缩小作业卡片纵向占用。 */
+#appRoot .task-info { display:none !important; }
+#appRoot .task-text .t-min-inline {
+  display:inline !important;
+  margin-left:5px !important;
+  color:#5b7a5b !important;
+  font-size:12px !important;
+  font-weight:800 !important;
+  white-space:nowrap !important;
+}
+#appRoot .task-card.task-type-copy .card-actions .mini-btn.undo,
+#appRoot .task-card.task-type-copy .card-actions .mini-btn.redo {
+  display:inline-flex !important;
+  visibility:visible !important;
+  opacity:1;
+}
+#appRoot .task-card.task-type-copy .card-actions {
+  display:flex !important;
+  flex-wrap:nowrap !important;
+  align-items:center !important;
+}
+
+/* 天气表格沿用课程表的白底圆角矩形容器和表格线。 */
+#appRoot .tt-weather-wrap {
+  margin-top:8px !important;
+  padding:8px !important;
   border:2px solid #fff !important;
-  border-radius:12px !important;
-  overflow:hidden !important;
+  border-radius:14px !important;
   background:rgba(255,255,255,.97) !important;
   box-shadow:0 3px 10px rgba(0,0,0,.12) !important;
+  overflow:hidden !important;
 }
-#appRoot .tt-weather-grid{
+#appRoot .tt-weather-head {
+  display:flex !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:8px !important;
+  margin:0 0 7px !important;
+}
+#appRoot .tt-weather-title {
+  margin:0 !important;
+  font-size:13px !important;
+  font-weight:900 !important;
+  color:#5E35B1 !important;
+}
+#appRoot .tt-weather-refresh {
+  flex:none !important;
+  border:1px solid #c9d9c2 !important;
+  border-radius:999px !important;
+  padding:4px 10px !important;
+  background:#f3faef !important;
+  color:#356b35 !important;
+  font:700 12px/1.3 inherit !important;
+  cursor:pointer !important;
+}
+#appRoot .tt-weather-refresh:disabled { opacity:.55 !important; cursor:wait !important; }
+#appRoot .tt-weather-scroll { overflow-x:auto !important; -webkit-overflow-scrolling:touch !important; }
+#appRoot .tt-weather-grid {
+  min-width:500px !important;
   display:grid !important;
   grid-template-columns:92px 108px repeat(5,minmax(0,1fr)) !important;
   gap:0 !important;
-  min-width:500px !important;
-  border:0 !important;
+  border:1px solid #d9d9d9 !important;
+  border-radius:11px !important;
+  overflow:hidden !important;
+  background:#fff !important;
 }
-#appRoot .tt-weather-title-cell{
-  grid-column:1 / span 2 !important;
+#appRoot .tt-weather-spacer {
+  min-width:0 !important;
+  background:#f6faf4 !important;
+  border-right:1px solid #d9d9d9 !important;
+}
+#appRoot .tt-weather-day {
+  min-width:0 !important;
+  display:grid !important;
+  grid-template-rows:auto auto auto auto !important;
+  align-content:start !important;
+  gap:4px !important;
+  padding:6px 3px !important;
+  text-align:center !important;
+  border-left:1px solid #d9d9d9 !important;
+  background:#fff !important;
+  box-sizing:border-box !important;
+}
+#appRoot .tt-weather-row-date {
+  font-size:11px !important;
+  font-weight:900 !important;
+  color:#455b45 !important;
+  line-height:1.25 !important;
+  overflow-wrap:anywhere !important;
+}
+#appRoot .tt-weather-row-condition {
   display:flex !important;
   align-items:center !important;
   justify-content:center !important;
-  gap:8px !important;
-  padding:6px !important;
-  background:#F7F4FD !important;
-  border-right:1px solid #D9D9D9 !important;
-  border-bottom:1px solid #D9D9D9 !important;
-}
-#appRoot .tt-weather-title{margin:0 !important;text-align:center !important;font-size:12px !important}
-#appRoot .tt-weather-day{
-  min-width:0 !important;
-  padding:6px 3px !important;
-  border:0 !important;
-  border-right:1px solid #D9D9D9 !important;
-  border-bottom:1px solid #D9D9D9 !important;
-  border-radius:0 !important;
-  background:#F5F1FC !important;
-  text-align:center !important;
+  gap:3px !important;
+  font-size:11px !important;
+  font-weight:800 !important;
+  color:#435b43 !important;
   line-height:1.3 !important;
+  min-height:25px !important;
+  flex-wrap:wrap !important;
 }
-#appRoot .tt-weather-date-line{font-size:10.5px;font-weight:900;color:#5E35B1;white-space:nowrap}
-#appRoot .tt-weather-icon{font-size:20px;line-height:1.15;margin-top:2px}
-#appRoot .tt-weather-condition{font-size:11px;font-weight:900;color:#37474F;margin:1px 0 3px}
-#appRoot .tt-weather-temp-rain{display:flex;justify-content:center;align-items:center;gap:3px;flex-wrap:wrap;font-size:10px;font-weight:900;color:#D84315;line-height:1.2}
-#appRoot .tt-weather-clothes{font-size:10px;color:#526452;line-height:1.3;margin-top:4px;overflow-wrap:anywhere}
-#appRoot .tt-weather-state{padding:5px 3px !important}
-#appRoot .tt-edit-tip{margin:6px 2px 0 !important;text-align:center !important}
-@media(max-width:500px){
-  #appRoot .tt-weather-grid{grid-template-columns:92px 108px repeat(5,minmax(0,1fr)) !important}
-  #appRoot .tt-weather-date-line{font-size:9px}
-  #appRoot .tt-weather-temp-rain{font-size:9px}
-  #appRoot .tt-weather-clothes{font-size:9px}
+#appRoot .tt-weather-row-condition .tt-weather-icon {
+  font-size:18px !important;
+  line-height:1 !important;
+}
+#appRoot .tt-weather-row-temp {
+  font-size:10.5px !important;
+  font-weight:800 !important;
+  color:#536a53 !important;
+  line-height:1.35 !important;
+  overflow-wrap:anywhere !important;
+}
+#appRoot .tt-weather-row-clothes {
+  font-size:10px !important;
+  font-weight:700 !important;
+  color:#7a6542 !important;
+  line-height:1.35 !important;
+  overflow-wrap:anywhere !important;
+}
+#appRoot .tt-weather-state {
+  font-size:11px !important;
+  color:#789078 !important;
+  text-align:center !important;
+  padding:6px 3px !important;
+}
+#appRoot .tt-edit-tip {
+  margin-top:8px !important;
+  padding:5px 4px 1px !important;
+  font-size:11.5px !important;
+  font-weight:800 !important;
+  color:#7a6a9a !important;
+  text-align:center !important;
+}
+@media(max-width:650px) {
+  #appRoot .char-grid.copy-word-grid {
+    grid-template-columns:repeat(6,minmax(0,1fr)) !important;
+    column-gap:3px !important;
+    row-gap:8px !important;
+  }
+  #appRoot .tt-weather-grid {
+    min-width:500px !important;
+    grid-template-columns:92px 108px repeat(5,minmax(0,1fr)) !important;
+  }
+  #appRoot .tt-weather-day { padding:5px 1px !important; gap:3px !important; }
+  #appRoot .tt-weather-row-date { font-size:9.5px !important; }
+  #appRoot .tt-weather-row-condition { font-size:9px !important; }
+  #appRoot .tt-weather-row-condition .tt-weather-icon { font-size:15px !important; }
+  #appRoot .tt-weather-row-temp { font-size:9px !important; }
+  #appRoot .tt-weather-row-clothes { font-size:8.5px !important; }
 }
 </style>
 
-</body></html>
+<script id="student-weather-refresh-reliable-v2">
+(function(){
+  const weatherUrl = 'https://api.open-meteo.com/v1/forecast?latitude=30.25&longitude=120.17&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=Asia%2FShanghai&forecast_days=10';
+  const codeMap = {
+    0:['☀️','晴'],1:['🌤️','晴间多云'],2:['⛅','多云'],3:['☁️','阴'],
+    45:['🌫️','雾'],48:['🌫️','雾凇'],
+    51:['🌦️','毛毛雨'],53:['🌦️','小雨'],55:['🌧️','中雨'],
+    56:['🌧️','冻毛毛雨'],57:['🌧️','冻毛毛雨'],
+    61:['🌧️','小雨'],63:['🌧️','中雨'],65:['🌧️','大雨'],
+    66:['🌧️','冻雨'],67:['🌧️','冻雨'],
+    71:['🌨️','小雪'],73:['❄️','中雪'],75:['❄️','大雪'],77:['🌨️','雪粒'],
+    80:['🌦️','阵雨'],81:['🌧️','较强阵雨'],82:['⛈️','强阵雨'],
+    85:['🌨️','阵雪'],86:['❄️','强阵雪'],
+    95:['⛈️','雷雨'],96:['⛈️','雷雨伴冰雹'],99:['⛈️','强雷雨伴冰雹']
+  };
+  let cache = null, cacheAt = 0, pending = null;
+  const safe = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+  function clothes(min, code, wind){
+    let a = min <= 3 ? '羽绒服、厚围巾' :
+      min <= 8 ? '厚外套、毛衣' :
+      min <= 13 ? '夹克或呢外套，内搭毛衣' :
+      min <= 18 ? '薄外套或卫衣' :
+      min <= 23 ? '长袖衬衫或薄卫衣' : '短袖，备薄外套';
+    if([51,53,55,56,57,61,63,65,66,67,80,81,82,95,96,99].includes(code)) a += '，带雨具';
+    if(wind >= 30) a += '，注意防风';
+    return a;
+  }
+  async function fetchWeather(force){
+    if(!force && cache && Date.now()-cacheAt < 20*60*1000) return cache;
+    if(pending) return pending;
+    pending = (async()=>{
+      const controller = new AbortController();
+      const timeout = setTimeout(()=>controller.abort(), 12000);
+      try{
+        const url = weatherUrl + (force ? '&_refresh=' + Date.now() : '');
+        const res = await fetch(url, {cache:'no-store',signal:controller.signal});
+        if(!res.ok) throw new Error('HTTP '+res.status);
+        const json = await res.json();
+        if(!json.daily || !Array.isArray(json.daily.time)) throw new Error('天气数据格式不正确');
+        cache = json.daily; cacheAt = Date.now();
+        return cache;
+      }finally{ clearTimeout(timeout); }
+    })();
+    try { return await pending; }
+    catch(err){ console.warn('杭州上城区天气获取失败',err); return null; }
+    finally { pending = null; }
+  }
+  function weekdayOf(dateText){
+    const p = String(dateText).split('-').map(Number);
+    return new Date(p[0],p[1]-1,p[2]).getDay();
+  }
+  function render(daily, status){
+    const wrap = document.getElementById('ttWeatherWrap');
+    if(!wrap) return;
+    let html = '<div class="tt-weather-wrap">';
+    html += '<div class="tt-weather-head"><div class="tt-weather-title">🌤️ 杭州上城区天气</div>';
+    html += '<button type="button" class="tt-weather-refresh" id="ttWeatherRefresh" onclick="window.refreshStudentTimetableWeather(true)">↻ 刷新天气</button></div>';
+    if(!daily){
+      html += '<div class="tt-weather-state">'+safe(status || '天气获取失败，请检查网络后点击刷新')+'</div>';
+    }else{
+      const byDow = {};
+      // 取预报中最近的周一至周五，日期直接按 YYYY-MM-DD 解析，避免时区偏移。
+      daily.time.forEach((date,i)=>{
+        const dow = weekdayOf(date);
+        if(dow >= 1 && dow <= 5 && byDow[dow] == null) byDow[dow] = i;
+      });
+      html += '<div class="tt-weather-scroll"><div class="tt-weather-grid"><div class="tt-weather-spacer"></div><div class="tt-weather-spacer"></div>';
+      for(let dow=1;dow<=5;dow++){
+        const i = byDow[dow];
+        if(i == null){
+          html += '<div class="tt-weather-day"><div class="tt-weather-row-date">周'+['','一','二','三','四','五'][dow]+'<br>暂无</div><div class="tt-weather-row-condition">—</div><div class="tt-weather-row-temp">暂无预报</div><div class="tt-weather-row-clothes">—</div></div>';
+          continue;
+        }
+        const code = Number(daily.weather_code[i]);
+        const desc = codeMap[code] || ['🌡️','天气'];
+        const max = Math.round(Number(daily.temperature_2m_max[i]));
+        const min = Math.round(Number(daily.temperature_2m_min[i]));
+        const rain = daily.precipitation_probability_max && daily.precipitation_probability_max[i] != null
+          ? Math.round(Number(daily.precipitation_probability_max[i])) : null;
+        const wind = Number(daily.wind_speed_10m_max && daily.wind_speed_10m_max[i] || 0);
+        const date = daily.time[i].slice(5).replace('-', '/');
+        html += '<div class="tt-weather-day">';
+        html += '<div class="tt-weather-row-date">周'+['','一','二','三','四','五'][dow]+' '+safe(date)+'</div>';
+        html += '<div class="tt-weather-row-condition"><span class="tt-weather-icon">'+desc[0]+'</span><span>'+safe(desc[1])+'</span></div>';
+        html += '<div class="tt-weather-row-temp">'+max+'°/'+min+'°'+(rain == null ? '' : ' · 降水'+rain+'%')+'</div>';
+        html += '<div class="tt-weather-row-clothes">👕 '+safe(clothes(min,code,wind))+'</div>';
+        html += '</div>';
+      }
+      html += '</div></div><div class="tt-weather-state">天气数据：Open-Meteo · 每次点击“刷新天气”重新获取</div>';
+    }
+    html += '<div class="tt-edit-tip">💡 长按任意格子（时间 / 项目 / 课程）可直接修改，改完自动存到本机与云端</div>';
+    html += '</div>';
+    wrap.innerHTML = html;
+  }
+  async function refresh(force){
+    const wrap = document.getElementById('ttWeatherWrap');
+    if(!wrap) return;
+    render(null, '正在获取杭州上城区天气…');
+    const daily = await fetchWeather(!!force);
+    render(daily, daily ? '' : '天气获取失败，请检查网络后点击刷新');
+  }
+  window.refreshStudentTimetableWeather = refresh;
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', ()=>refresh(false), {once:true});
+  }else{
+    refresh(false);
+  }
+})();
+</script>
