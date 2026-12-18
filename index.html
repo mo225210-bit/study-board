@@ -1453,6 +1453,7 @@
         <div class="tt-tip" id="ttTip"></div>
       </div>
       <div id="timetableWrap"></div>
+      <div id="ttWeatherWrap"></div>
     </section>
   </div>
   <div class="tab-panel" id="panel-english">
@@ -4157,20 +4158,25 @@ function miziWithSpeaker(char, spokenText){
   return `<div class="mizi-row"><div class="mizi" data-char="${escapeAttr(char)}" title="单击看笔顺 · 双击打勾">${miziSvg()}<span class="mizi-char">${escapeHtml(char)}</span></div>${speakerButton(spokenText || char, spokenText || char)}</div>`;
 }
 function speakHomeworkText(text){
+  if(window.speakHomeworkText && window.speakHomeworkText !== speakHomeworkText){
+    window.speakHomeworkText(text);
+    return;
+  }
   const value = String(text || '').trim();
   if(!value || !('speechSynthesis' in window)) { toast('当前浏览器不支持语音播报'); return; }
   try{
-    window.speechSynthesis.cancel();
+    const synth = window.speechSynthesis;
+    synth.cancel();
     const utterance = new SpeechSynthesisUtterance(value);
-    utterance.lang = 'zh-CN'; utterance.rate = 0.85; utterance.pitch = 1; utterance.volume = 1;
-    window.speechSynthesis.speak(utterance);
+    utterance.lang = 'zh-CN'; utterance.rate = 0.88; utterance.pitch = 1; utterance.volume = 1;
+    synth.speak(utterance);
   }catch(e){ console.warn('语音播报失败', e); }
 }
 document.addEventListener('click', function(e){
   const btn = e.target.closest('.mizi-speaker[data-speak-text]');
   if(!btn) return;
   e.preventDefault(); e.stopPropagation();
-  speakHomeworkText(btn.dataset.speakText || '');
+  (window.speakHomeworkText || speakHomeworkText)(btn.dataset.speakText || '');
 });
 document.addEventListener('click', function(e){
   const cell = e.target.closest('.word-after .mizi[data-word-stroke-char]');
@@ -4579,7 +4585,7 @@ function renderSubjectCards(subject, listEl){
     sunEl.textContent = '💰 '+task.sun+'个';
     const timeEl = document.createElement('span'); timeEl.className = 't-time';
     timeEl.textContent = task.done ? '✓ 已完成' : (task.minutes+'分钟');
-    info.appendChild(stars); info.appendChild(minEl); info.appendChild(sunEl); info.appendChild(timeEl);
+    info.appendChild(minEl); info.appendChild(sunEl);
     body.appendChild(textEl); body.appendChild(info);
     top.appendChild(cb); top.appendChild(orderNum); top.appendChild(body);
 
@@ -5088,6 +5094,7 @@ function renderTimetable(){
     if(tipEl){ tipEl.textContent = ''; tipEl.className = 'tt-tip'; }
     if(cntEl) cntEl.textContent = '0';
     lastTtKey = 'empty';
+    if(window.refreshStudentTimetableWeather) window.refreshStudentTimetableWeather();
     return;
   }
   const st = state.settings || DEFAULT_SETTINGS;
@@ -5140,6 +5147,7 @@ function renderTimetable(){
     }
   }
   lastTtKey = fmtDate(tgt.date) + '|' + (tgt.isNext ? '1' : '0');
+  if(window.refreshStudentTimetableWeather) window.refreshStudentTimetableWeather();
 }
 setInterval(() => {
   if(currentSubject !== 'timetable') return;
@@ -9573,5 +9581,345 @@ function saveTaskBlank(task, idx, value, soft){
     }
   }
 </style>
+
+
+<style id="student-layout-weather-fixes-v1">
+/* 笔顺动画：在动画底层显示田字格（不影响 HanziWriter 的笔画 SVG） */
+#strokeStage::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background:
+    linear-gradient(to right, transparent calc(50% - .7px), rgba(220,95,95,.72) 50%, transparent calc(50% + .7px)),
+    linear-gradient(to bottom, transparent calc(50% - .7px), rgba(220,95,95,.72) 50%, transparent calc(50% + .7px)),
+    linear-gradient(45deg, transparent calc(50% - .7px), rgba(220,95,95,.52) 50%, transparent calc(50% + .7px)),
+    linear-gradient(-45deg, transparent calc(50% - .7px), rgba(220,95,95,.52) 50%, transparent calc(50% + .7px));
+}
+#strokeStage > svg {position:relative;z-index:1;background:transparent}
+
+/* 顶部只显示倒计时数字和按钮；动画、轨道和说明仍保留在 DOM，方便恢复 */
+#appRoot .topbar .stats {display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:nowrap}
+#appRoot .topbar .timer-pair {
+  display:flex !important;
+  flex:0 1 auto;
+  align-items:center;
+  gap:6px;
+  width:auto;
+  min-width:0;
+  margin:0;
+}
+#appRoot .topbar .timer-card,
+#appRoot .topbar .eye-card {
+  display:flex;
+  flex:0 1 auto;
+  align-items:center;
+  gap:5px;
+  min-width:0;
+  width:auto;
+  padding:3px 5px;
+  border:1px solid rgba(255,255,255,.9);
+  border-radius:10px;
+  box-shadow:none;
+  background:rgba(255,255,255,.72);
+}
+#appRoot .topbar .timer-row {display:flex;align-items:center;gap:5px}
+#appRoot .topbar .track {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 1 auto;
+  width:auto;
+  min-width:58px;
+  height:auto;
+  padding:0;
+  overflow:visible;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+#appRoot .topbar #trackFill,
+#appRoot .topbar #sunAnchor,
+#appRoot .topbar #dogWrap,
+#appRoot .topbar .timer-hint,
+#appRoot .topbar .eye-rail,
+#appRoot .topbar .eye-end,
+#appRoot .topbar .eye-token {display:none !important}
+#appRoot .topbar .track-time {
+  position:static;
+  transform:none;
+  font-size:15px;
+  line-height:1.2;
+  white-space:nowrap;
+  color:#2E7D32;
+  text-shadow:none;
+}
+#appRoot .topbar .timer-btn,
+#appRoot .topbar .eye-btn {
+  min-width:0;
+  padding:5px 8px;
+  font-size:12px;
+  line-height:1.2;
+  border-width:1px;
+  border-radius:8px;
+  box-shadow:0 1px 0 rgba(0,0,0,.15);
+}
+#appRoot .topbar .eye-time {
+  min-width:0;
+  font-size:15px;
+  white-space:nowrap;
+}
+#appRoot .topbar .eye-card.alert .eye-time {font-size:14px;min-width:0}
+#appRoot .topbar .date-nav {gap:4px;flex:none}
+#appRoot .topbar .date-nav-btn {height:32px;min-width:30px}
+#appRoot .topbar .cal-btn {width:34px;height:34px;border-radius:10px}
+#appRoot .topbar .date-nav-today {padding:0 7px;font-size:11px}
+@media(max-width:760px) {
+  #appRoot .topbar {gap:5px}
+  #appRoot .topbar .stats {gap:4px;flex-wrap:wrap;justify-content:flex-end}
+  #appRoot .topbar .timer-pair {gap:3px}
+  #appRoot .topbar .timer-card,#appRoot .topbar .eye-card {padding:2px 4px;gap:3px}
+  #appRoot .topbar .track-time,#appRoot .topbar .eye-time {font-size:13px}
+  #appRoot .topbar .timer-btn,#appRoot .topbar .eye-btn {font-size:11px;padding:4px 5px}
+}
+@media(max-width:520px) {
+  #appRoot .topbar {align-items:flex-start}
+  #appRoot .topbar .brand {gap:5px}
+  #appRoot .topbar .brand-title {font-size:15px}
+  #appRoot .topbar .brand-sub {font-size:10px}
+  #appRoot .topbar .stats {max-width:72%;gap:3px}
+  #appRoot .topbar .timer-pair {flex-wrap:wrap;justify-content:flex-end}
+  #appRoot .topbar .date-nav {gap:2px}
+  #appRoot .topbar .date-nav-btn {min-width:26px;padding-left:5px;padding-right:5px}
+}
+
+/* 组词区域：每个词语作为独立、不收缩的块，自动换行 */
+#appRoot .word-after {
+  display:flex !important;
+  flex-flow:row wrap !important;
+  align-items:flex-start !important;
+  justify-content:flex-start !important;
+  width:100% !important;
+  max-width:none !important;
+  min-width:0 !important;
+  gap:8px 12px !important;
+  overflow:visible !important;
+}
+#appRoot .word-after > .word-item {
+  display:inline-flex !important;
+  flex:0 0 auto !important;
+  width:max-content !important;
+  max-width:100% !important;
+  min-width:0 !important;
+  box-sizing:border-box !important;
+  margin:0 !important;
+  padding:0 22px 0 0 !important;
+  position:relative !important;
+  white-space:normal !important;
+  flex-wrap:wrap !important;
+}
+#appRoot .word-after > .word-item > .wg-item {
+  display:flex !important;
+  flex:0 0 auto !important;
+  min-width:0 !important;
+}
+#appRoot .word-after > .word-item > .mizi-speaker {
+  position:absolute !important;
+  right:0 !important;
+  left:auto !important;
+}
+
+/* 课程表压缩“时间/项目”两列，把空间留给周一至周五 */
+#appRoot .tt-table {table-layout:fixed;min-width:0;width:100%}
+#appRoot .tt-table .tt-th-time,#appRoot .tt-table td.tt-time {width:46px;max-width:46px}
+#appRoot .tt-table .tt-th-item,#appRoot .tt-table td.tt-item {width:54px;max-width:54px}
+#appRoot .tt-table th,#appRoot .tt-table td {padding:5px 2px;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+#appRoot .tt-table thead th {font-size:12px;line-height:1.2}
+#appRoot .tt-table td.tt-time {font-size:11px;line-height:1.2}
+#appRoot .tt-table td.tt-item {font-size:12px;line-height:1.25}
+#appRoot .tt-weather-wrap {
+  margin-top:10px;
+  padding:8px;
+  border:1px solid #d9ccef;
+  border-radius:12px;
+  background:rgba(255,255,255,.92);
+}
+#appRoot .tt-weather-title {
+  font-size:13px;font-weight:900;color:#5E35B1;margin-bottom:7px;text-align:left;
+}
+#appRoot .tt-weather-grid {
+  display:grid;
+  grid-template-columns:46px 54px repeat(5,minmax(0,1fr));
+  gap:5px;
+}
+#appRoot .tt-weather-day {
+  min-width:0;padding:6px 3px;border-radius:8px;
+  background:#F5F1FC;border:1px solid #E4D9F4;
+  text-align:center;line-height:1.35;overflow-wrap:anywhere;
+}
+#appRoot .tt-weather-weekday {font-size:12px;font-weight:900;color:#5E35B1}
+#appRoot .tt-weather-date {font-size:10px;color:#7c6b98;margin:2px 0}
+#appRoot .tt-weather-icon {font-size:20px;line-height:1.2}
+#appRoot .tt-weather-condition {font-size:11px;font-weight:900;color:#37474F;margin:2px 0}
+#appRoot .tt-weather-temp {font-size:11px;font-weight:900;color:#D84315}
+#appRoot .tt-weather-clothes {font-size:10.5px;color:#526452;line-height:1.35;margin-top:4px}
+#appRoot .tt-weather-state {font-size:11px;color:#789078;text-align:center;padding:10px 3px}
+@media(max-width:650px) {
+  #appRoot .char-grid.copy-word-grid {grid-template-columns:repeat(2,minmax(0,1fr)) !important;column-gap:12px !important;row-gap:12px !important}
+  #appRoot .copy-word-grid > .char-card.wordgroup-card {width:100% !important;min-width:0 !important;max-width:100% !important}
+}
+@media(max-width:500px) {
+  #appRoot .tt-weather-wrap {padding:6px 4px}
+  #appRoot .tt-weather-grid {gap:3px}
+  #appRoot .tt-weather-day {padding:5px 2px}
+  #appRoot .tt-weather-weekday {font-size:11px}
+  #appRoot .tt-weather-date,#appRoot .tt-weather-clothes {font-size:9.5px}
+  #appRoot .tt-weather-icon {font-size:17px}
+  #appRoot .tt-weather-condition,#appRoot .tt-weather-temp {font-size:10px}
+}
+
+/* 作业信息只保留前面的预计用时；隐藏星级难度和后面的重复倒计时 */
+#appRoot .task-info .stars-mini,
+#appRoot .task-info .t-time {display:none !important}
+</style>
+
+<script id="student-layout-weather-js-v1">
+(function(){
+  // 把倒计时/护眼计时移到顶部日历选择控件左侧；原始动画 DOM 保留，仅用 CSS 隐藏。
+  function placeCompactTimers(){
+    const stats = document.querySelector('#appRoot .topbar .stats');
+    const timerPair = document.querySelector('#appRoot > .timer-pair');
+    const dateNav = document.getElementById('studentPrevDay');
+    const dateNavWrap = dateNav && dateNav.closest('.date-nav');
+    if(stats && timerPair && dateNavWrap && timerPair.parentElement !== stats){
+      stats.insertBefore(timerPair, dateNavWrap);
+    }
+  }
+  placeCompactTimers();
+
+  const weatherCodeMap = {
+    0:['☀️','晴'],1:['🌤️','大部晴朗'],2:['⛅','局部多云'],3:['☁️','阴'],
+    45:['🌫️','雾'],48:['🌫️','雾凇'],
+    51:['🌦️','毛毛雨'],53:['🌦️','小雨'],55:['🌧️','中雨'],
+    56:['🌧️','冻毛毛雨'],57:['🌧️','冻毛毛雨'],
+    61:['🌧️','小雨'],63:['🌧️','中雨'],65:['🌧️','大雨'],
+    66:['🌧️','冻雨'],67:['🌧️','冻雨'],
+    71:['🌨️','小雪'],73:['❄️','中雪'],75:['❄️','大雪'],77:['🌨️','雪粒'],
+    80:['🌦️','阵雨'],81:['🌧️','较强阵雨'],82:['⛈️','强阵雨'],
+    85:['🌨️','阵雪'],86:['❄️','强阵雪'],
+    95:['⛈️','雷雨'],96:['⛈️','雷雨伴冰雹'],99:['⛈️','强雷雨伴冰雹']
+  };
+  function clothingAdvice(minTemp, code, wind){
+    let advice = minTemp <= 3 ? '羽绒服、厚围巾' :
+      minTemp <= 8 ? '厚外套、毛衣' :
+      minTemp <= 13 ? '夹克/呢外套，内搭毛衣' :
+      minTemp <= 18 ? '薄外套或卫衣' :
+      minTemp <= 23 ? '长袖衬衫/薄卫衣' : '短袖，备薄外套';
+    const rainy = [51,53,55,56,57,61,63,65,66,67,80,81,82,95,96,99].includes(Number(code));
+    if(rainy) advice += '；带雨具';
+    if(Number(wind) >= 30) advice += '；注意防风';
+    return advice;
+  }
+  function escapeWeather(v){
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  let weatherCache = null, weatherCacheAt = 0, weatherLoading = false;
+  async function getHangzhouWeather(){
+    if(weatherCache && Date.now()-weatherCacheAt < 20*60*1000) return weatherCache;
+    if(weatherLoading) return null;
+    weatherLoading = true;
+    try{
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=30.25&longitude=120.17&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=Asia%2FShanghai&forecast_days=7';
+      const response = await fetch(url, {cache:'no-store'});
+      if(!response.ok) throw new Error('weather http '+response.status);
+      const data = await response.json();
+      if(!data.daily || !Array.isArray(data.daily.time)) throw new Error('weather data unavailable');
+      weatherCache = data.daily;
+      weatherCacheAt = Date.now();
+      return weatherCache;
+    }catch(err){
+      console.warn('读取杭州上城区天气失败：', err);
+      return null;
+    }finally{weatherLoading = false;}
+  }
+  function renderWeatherMarkup(headers, daily){
+    const weekdays = headers.filter(h => [1,2,3,4,5].includes(Number(h.dow)));
+    if(!weekdays.length) return '<div class="tt-weather-wrap"><div class="tt-weather-title">🌤️ 杭州上城区天气</div><div class="tt-weather-state">课程表未识别到周一至周五列</div></div>';
+    if(!daily) return '<div class="tt-weather-wrap"><div class="tt-weather-title">🌤️ 杭州上城区天气</div><div class="tt-weather-state">天气加载失败，请检查网络后刷新页面</div></div>';
+    const cards = '<div aria-hidden="true"></div><div aria-hidden="true"></div>' + weekdays.map(h => {
+      const dow = Number(h.dow);
+      let idx = -1;
+      for(let i=0;i<daily.time.length;i++){
+        const dt = new Date(daily.time[i]+'T12:00:00+08:00');
+        if(dt.getDay() === dow){ idx=i; break; }
+      }
+      if(idx < 0) return '<div class="tt-weather-day"><div class="tt-weather-weekday">'+escapeWeather(h.label || '周'+dow)+'</div><div class="tt-weather-state">暂无预报</div></div>';
+      const code = Number(daily.weather_code[idx]);
+      const desc = weatherCodeMap[code] || ['🌡️','天气'];
+      const max = Math.round(Number(daily.temperature_2m_max[idx]));
+      const min = Math.round(Number(daily.temperature_2m_min[idx]));
+      const wind = Number(daily.wind_speed_10m_max[idx] || 0);
+      const rain = daily.precipitation_probability_max && daily.precipitation_probability_max[idx] != null
+        ? '降水'+Math.round(Number(daily.precipitation_probability_max[idx]))+'%' : '';
+      const dt = daily.time[idx].slice(5).replace('-', '/');
+      const label = '周'+['日','一','二','三','四','五','六'][dow];
+      return '<div class="tt-weather-day">'+
+        '<div class="tt-weather-weekday">'+escapeWeather(label)+'</div>'+
+        '<div class="tt-weather-date">'+escapeWeather(dt)+'</div>'+
+        '<div class="tt-weather-icon">'+desc[0]+'</div>'+
+        '<div class="tt-weather-condition">'+escapeWeather(desc[1])+'</div>'+
+        '<div class="tt-weather-temp">'+max+'° / '+min+'°</div>'+
+        (rain ? '<div class="tt-weather-date">'+escapeWeather(rain)+'</div>' : '')+
+        '<div class="tt-weather-clothes">👕 '+escapeWeather(clothingAdvice(min,code,wind))+'</div>'+
+      '</div>';
+    }).join('');
+    return '<div class="tt-weather-wrap"><div class="tt-weather-title">🌤️ 杭州上城区天气预报</div><div class="tt-weather-grid">'+cards+'</div><div class="tt-weather-state">数据来源：Open-Meteo · 预报随日期自动更新</div></div>';
+  }
+  async function refreshWeather(){
+    const wrap = document.getElementById('ttWeatherWrap');
+    if(!wrap) return;
+    const headers = (typeof state !== 'undefined' && state && state.timetable && state.timetable.headers) || [];
+    wrap.innerHTML = '<div class="tt-weather-wrap"><div class="tt-weather-title">🌤️ 杭州上城区天气</div><div class="tt-weather-state">正在获取天气预报…</div></div>';
+    const daily = await getHangzhouWeather();
+    if(!document.getElementById('ttWeatherWrap')) return;
+    const current = document.getElementById('ttWeatherWrap');
+    current.innerHTML = renderWeatherMarkup(headers,daily);
+  }
+  // renderTimetable 每次生成课程表后都会调用这个函数；先挂到 window 供主程序调用。
+  window.refreshStudentTimetableWeather = refreshWeather;
+
+  // 中文语音：优先选用普通话（zh-CN）语音，等待浏览器语音列表加载，避免取消后立即 speak 丢音。
+  let speechQueueTimer = null;
+  window.speakHomeworkText = function(text){
+    const value = String(text || '').trim();
+    if(!value || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)){
+      if(window.toast) toast('当前浏览器不支持语音播报');
+      return;
+    }
+    try{
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      if(speechQueueTimer) clearTimeout(speechQueueTimer);
+      speechQueueTimer = setTimeout(function(){
+        const voices = synth.getVoices ? synth.getVoices() : [];
+        const voice = voices.find(v => /^zh-CN$/i.test(v.lang || '') && /普通话|中文|Chinese|Mandarin/i.test(v.name || '')) ||
+          voices.find(v => /^zh-CN$/i.test(v.lang || '')) ||
+          voices.find(v => /^zh/i.test(v.lang || ''));
+        const utterance = new SpeechSynthesisUtterance(value);
+        utterance.lang = 'zh-CN';
+        if(voice) utterance.voice = voice;
+        utterance.rate = 0.88;
+        utterance.pitch = 1;
+        utterance.volume = 1;
+        utterance.onerror = function(ev){ console.warn('中文语音播报失败：', ev.error); };
+        synth.speak(utterance);
+        if(synth.paused) synth.resume();
+      }, 100);
+    }catch(e){ console.warn('语音播报失败', e); }
+  };
+})();
+</script>
 
 </body></html>
