@@ -2694,7 +2694,7 @@ function normalizeDay(day){
       const type = t.type || 'custom';
       const item = {
         id: t.id || newId(), type,
-        text: fixTaskName(String(t.text || '作业')).slice(0,200),
+        text: (t.recognize === true ? String(t.text || '会识字') : fixTaskName(String(t.text || '作业'))).slice(0,200),
         done: !!t.done,
         minutes: clamp(Number(t.minutes)||10, 0.5, 120),
         sun: clamp(Math.round(Number(t.sun)||30), 1, 500)
@@ -4591,7 +4591,7 @@ function renderSubjectCards(subject, listEl){
 
     const actions = document.createElement('div'); actions.className = 'card-actions';
 
-    if(isAdminMode && task.type === 'copy' && task.recognize !== true){
+    if(task.type === 'copy' && task.recognize !== true){
       const undoBtn = document.createElement('button');
       undoBtn.type = 'button'; undoBtn.className = 'mini-btn undo'; undoBtn.textContent = '↶'; undoBtn.title = '撤销';
       undoBtn.disabled = !canUndoMizi(task.id);
@@ -4641,6 +4641,8 @@ function renderSubjectCards(subject, listEl){
           task.chars = items; task.text = '预习生字（' + items.length + '字）';
         }else if(task.type === 'wordgroup'){
           task.words = items; task.text = '抄写并组词（' + items.length + '字）';
+        }else if(task.recognize === true){
+          task.words = items; task.text = '会识字（' + items.length + '词）';
         }else{
           task.words = items; task.text = '抄写词语（' + items.length + '组）';
         }
@@ -9277,7 +9279,8 @@ function findTaskBlanks(text){
   return out;
 }
 function renderTaskText(task, el){
-  const text = String((task && task.text) || '');
+  const rawText = String((task && task.text) || '');
+  const text = task && task.recognize === true ? rawText.replace(/^抄写并组词（/, '会识字（') : rawText;
   const marks = findTaskBlanks(text);
   if(!marks.length){ el.textContent = text; return; }
   el.textContent = '';
@@ -9783,6 +9786,34 @@ function saveTaskBlank(task, idx, value, soft){
 /* 作业信息只保留前面的预计用时；隐藏星级难度和后面的重复倒计时 */
 #appRoot .task-info .stars-mini,
 #appRoot .task-info .t-time {display:none !important}
+
+/* 本轮微调：组词逐条换行；查字典整体缩小约 10%；课程表时间/项目列加宽一倍；天气作为课程表下方的连续列区。 */
+#appRoot .word-after{
+  display:flex !important;flex-direction:column !important;flex-wrap:nowrap !important;
+  align-items:center !important;justify-content:flex-start !important;gap:7px !important;
+  width:100% !important;max-width:100% !important;min-height:0 !important;
+}
+#appRoot .word-after > .word-item{
+  display:inline-flex !important;flex:0 0 auto !important;width:max-content !important;
+  max-width:100% !important;min-width:0 !important;justify-content:center !important;
+}
+.dict-card{width:min(1350px,88.2vw) !important;max-width:1350px !important;height:86.4vh !important;max-height:86.4vh !important;}
+@media(max-width:700px){.dict-card{width:88.2vw !important;height:86.4vh !important;max-height:86.4vh !important}}
+#appRoot .tt-table th.tt-th-time,#appRoot .tt-table td.tt-time{width:92px;min-width:92px}
+#appRoot .tt-table th.tt-th-item,#appRoot .tt-table td.tt-item{width:108px;min-width:108px}
+#appRoot .tt-weather-wrap{margin:0;padding:0;border:0;border-top:0;border-radius:0;background:transparent}
+#appRoot .tt-weather-grid{display:grid;grid-template-columns:92px 108px repeat(5,minmax(0,1fr));gap:0;border-left:1px solid #D9D9D9;border-top:1px solid #D9D9D9}
+#appRoot .tt-weather-title-cell{grid-column:1 / span 2;display:flex;align-items:center;justify-content:center;padding:6px;background:#F7F4FD;border-right:1px solid #D9D9D9;border-bottom:1px solid #D9D9D9}
+#appRoot .tt-weather-title{margin:0;text-align:center;font-size:12px}
+#appRoot .tt-weather-day{border-radius:0;border:0;border-right:1px solid #D9D9D9;border-bottom:1px solid #D9D9D9;padding:6px 3px;background:#F5F1FC}
+#appRoot .tt-weather-state{padding:5px 3px}
+#appRoot .tt-weather-wrap > .tt-weather-state{border:1px solid #D9D9D9;border-top:0;background:#F7F4FD}
+@media(max-width:500px){
+ #appRoot .tt-table th.tt-th-time,#appRoot .tt-table td.tt-time{width:92px;min-width:92px}
+ #appRoot .tt-table th.tt-th-item,#appRoot .tt-table td.tt-item{width:108px;min-width:108px}
+ #appRoot .tt-weather-grid{grid-template-columns:92px 108px repeat(5,minmax(0,1fr))}
+}
+
 </style>
 
 <script id="student-layout-weather-js-v1">
@@ -9845,17 +9876,17 @@ function saveTaskBlank(task, idx, value, soft){
     }finally{weatherLoading = false;}
   }
   function renderWeatherMarkup(headers, daily){
-    const weekdays = headers.filter(h => [1,2,3,4,5].includes(Number(h.dow)));
-    if(!weekdays.length) return '<div class="tt-weather-wrap"><div class="tt-weather-title">🌤️ 杭州上城区天气</div><div class="tt-weather-state">课程表未识别到周一至周五列</div></div>';
-    if(!daily) return '<div class="tt-weather-wrap"><div class="tt-weather-title">🌤️ 杭州上城区天气</div><div class="tt-weather-state">天气加载失败，请检查网络后刷新页面</div></div>';
-    const cards = '<div aria-hidden="true"></div><div aria-hidden="true"></div>' + weekdays.map(h => {
-      const dow = Number(h.dow);
+    // Excel 课程表第 3～7 列固定对应周一至周五。
+    const weekdays = (headers || []).slice(0,5).map((h,i) => ({ label:'周'+['一','二','三','四','五'][i], dow:i+1 }));
+    const title = '<div class="tt-weather-title">🌤️ 杭州上城区天气</div>';
+    if(!daily) return '<div class="tt-weather-wrap"><div class="tt-weather-grid"><div class="tt-weather-title-cell">'+title+'</div><div class="tt-weather-state tt-weather-span">天气加载失败，请检查网络后刷新页面</div></div></div>';
+    const cards = weekdays.map(h => {
       let idx = -1;
       for(let i=0;i<daily.time.length;i++){
         const dt = new Date(daily.time[i]+'T12:00:00+08:00');
-        if(dt.getDay() === dow){ idx=i; break; }
+        if(dt.getDay() === h.dow){ idx=i; break; }
       }
-      if(idx < 0) return '<div class="tt-weather-day"><div class="tt-weather-weekday">'+escapeWeather(h.label || '周'+dow)+'</div><div class="tt-weather-state">暂无预报</div></div>';
+      if(idx < 0) return '<div class="tt-weather-day"><div class="tt-weather-weekday">'+h.label+'</div><div class="tt-weather-state">暂无预报</div></div>';
       const code = Number(daily.weather_code[idx]);
       const desc = weatherCodeMap[code] || ['🌡️','天气'];
       const max = Math.round(Number(daily.temperature_2m_max[idx]));
@@ -9864,18 +9895,17 @@ function saveTaskBlank(task, idx, value, soft){
       const rain = daily.precipitation_probability_max && daily.precipitation_probability_max[idx] != null
         ? '降水'+Math.round(Number(daily.precipitation_probability_max[idx]))+'%' : '';
       const dt = daily.time[idx].slice(5).replace('-', '/');
-      const label = '周'+['日','一','二','三','四','五','六'][dow];
       return '<div class="tt-weather-day">'+
-        '<div class="tt-weather-weekday">'+escapeWeather(label)+'</div>'+
-        '<div class="tt-weather-date">'+escapeWeather(dt)+'</div>'+
-        '<div class="tt-weather-icon">'+desc[0]+'</div>'+
-        '<div class="tt-weather-condition">'+escapeWeather(desc[1])+'</div>'+
-        '<div class="tt-weather-temp">'+max+'° / '+min+'°</div>'+
-        (rain ? '<div class="tt-weather-date">'+escapeWeather(rain)+'</div>' : '')+
-        '<div class="tt-weather-clothes">👕 '+escapeWeather(clothingAdvice(min,code,wind))+'</div>'+
+        '<div class="tt-weather-weekday">'+h.label+'</div>'+ 
+        '<div class="tt-weather-date">'+escapeWeather(dt)+'</div>'+ 
+        '<div class="tt-weather-icon">'+desc[0]+'</div>'+ 
+        '<div class="tt-weather-condition">'+escapeWeather(desc[1])+'</div>'+ 
+        '<div class="tt-weather-temp">'+max+'° / '+min+'°</div>'+ 
+        (rain ? '<div class="tt-weather-date">'+escapeWeather(rain)+'</div>' : '')+ 
+        '<div class="tt-weather-clothes">👕 '+escapeWeather(clothingAdvice(min,code,wind))+'</div>'+ 
       '</div>';
     }).join('');
-    return '<div class="tt-weather-wrap"><div class="tt-weather-title">🌤️ 杭州上城区天气预报</div><div class="tt-weather-grid">'+cards+'</div><div class="tt-weather-state">数据来源：Open-Meteo · 预报随日期自动更新</div></div>';
+    return '<div class="tt-weather-wrap"><div class="tt-weather-grid"><div class="tt-weather-title-cell">'+title+'</div>'+cards+'</div><div class="tt-weather-state">数据来源：Open-Meteo · 预报随日期自动更新</div></div>';
   }
   async function refreshWeather(){
     const wrap = document.getElementById('ttWeatherWrap');
