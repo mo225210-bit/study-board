@@ -6198,7 +6198,36 @@ $('paperPrintBtn').addEventListener('click', () => {
     + '@page{size:A4 portrait;margin:0}'
     + 'html,body{margin:0!important;padding:0!important;width:210mm;height:auto;min-height:0;background:#fff;overflow:visible;position:relative}'
     + 'img{display:block;width:105mm!important;max-width:105mm!important;height:auto!important;max-height:none!important;object-fit:contain;object-position:top left;margin:0!important;padding:0;border:0;page-break-after:avoid;page-break-inside:avoid;break-inside:avoid;position:absolute;left:0;top:0}'
-    + '</style></head><body><img src="'+paper.data+'"></body></html>');
+    + '</style></head><body><img src="'+paper.data+'">
+<style id="student-weather-merged-heading-preview-three-v1">
+/* 天气表格左侧前两格合并，标题与刷新按钮置于合并格内 */
+#appRoot .tt-weather-head{
+  grid-column:1 / span 2 !important;
+  grid-row:1 !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  flex-direction:column !important;
+  gap:8px !important;
+  min-width:0 !important;
+  padding:8px 5px !important;
+  box-sizing:border-box !important;
+  background:#f6faf4 !important;
+  border-right:1px solid #d9d9d9 !important;
+  border-bottom:1px solid #d9d9d9 !important;
+}
+#appRoot .tt-weather-state-grid{grid-column:1 / -1 !important;}
+#appRoot .task-card.task-type-preview > .char-grid:not(.preview-recognize-grid){
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+}
+@media(max-width:650px){
+  #appRoot .task-card.task-type-preview > .char-grid:not(.preview-recognize-grid){
+    grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  }
+}
+</style>
+
+</body></html>');
   doc.close();
 });
 $('uploadChinesePaperBtn').addEventListener('click', openChinesePaperPreview);
@@ -9441,10 +9470,10 @@ function saveTaskBlank(task, idx, value, soft){
 
 
 <style id="student-preview-layout-js-fix-v3">
-/* 预习生字：无论完成状态如何，任务类型类名都由 JS 保留。每行两个字。 */
+/* 预习生字：每行三个字；会识字网格不受影响。 */
 #appRoot .task-card.task-type-preview > .char-grid:not(.preview-recognize-grid){
   display:grid !important;
-  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
   align-items:stretch !important;
   gap:7px !important;
   width:100% !important;
@@ -9953,6 +9982,35 @@ function saveTaskBlank(task, idx, value, soft){
 })();
 </script>
 
+
+<style id="student-weather-merged-heading-preview-three-v1">
+/* 天气表格左侧前两格合并，标题与刷新按钮置于合并格内 */
+#appRoot .tt-weather-head{
+  grid-column:1 / span 2 !important;
+  grid-row:1 !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  flex-direction:column !important;
+  gap:8px !important;
+  min-width:0 !important;
+  padding:8px 5px !important;
+  box-sizing:border-box !important;
+  background:#f6faf4 !important;
+  border-right:1px solid #d9d9d9 !important;
+  border-bottom:1px solid #d9d9d9 !important;
+}
+#appRoot .tt-weather-state-grid{grid-column:1 / -1 !important;}
+#appRoot .task-card.task-type-preview > .char-grid:not(.preview-recognize-grid){
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+}
+@media(max-width:650px){
+  #appRoot .task-card.task-type-preview > .char-grid:not(.preview-recognize-grid){
+    grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  }
+}
+</style>
+
 </body></html>
 
 
@@ -10196,10 +10254,11 @@ function saveTaskBlank(task, idx, value, soft){
     const wrap = document.getElementById('ttWeatherWrap');
     if(!wrap) return;
     let html = '<div class="tt-weather-wrap">';
+    html += '<div class="tt-weather-scroll"><div class="tt-weather-grid">';
     html += '<div class="tt-weather-head"><div class="tt-weather-title">🌤️ 杭州上城区天气</div>';
     html += '<button type="button" class="tt-weather-refresh" id="ttWeatherRefresh" onclick="window.refreshStudentTimetableWeather(true)">↻ 刷新天气</button></div>';
     if(!daily){
-      html += '<div class="tt-weather-state">'+safe(status || '天气获取失败，请检查网络后点击刷新')+'</div>';
+      html += '<div class="tt-weather-state tt-weather-state-grid">'+safe(status || '天气获取失败，请检查网络后点击刷新')+'</div>';
     }else{
       const byDow = {};
       // 取预报中最近的周一至周五，日期直接按 YYYY-MM-DD 解析，避免时区偏移。
@@ -10207,7 +10266,6 @@ function saveTaskBlank(task, idx, value, soft){
         const dow = weekdayOf(date);
         if(dow >= 1 && dow <= 5 && byDow[dow] == null) byDow[dow] = i;
       });
-      html += '<div class="tt-weather-scroll"><div class="tt-weather-grid"><div class="tt-weather-spacer"></div><div class="tt-weather-spacer"></div>';
       for(let dow=1;dow<=5;dow++){
         const i = byDow[dow];
         if(i == null){
@@ -10229,7 +10287,8 @@ function saveTaskBlank(task, idx, value, soft){
         html += '<div class="tt-weather-row-clothes">👕 '+safe(clothes(min,code,wind))+'</div>';
         html += '</div>';
       }
-      html += '</div></div><div class="tt-weather-state">天气数据：Open-Meteo · 每次点击“刷新天气”重新获取</div>';
+      html += '<div class="tt-weather-state tt-weather-state-grid">天气数据：Open-Meteo · 每次点击“刷新天气”重新获取</div>';
+      html += '</div></div>';
     }
     html += '<div class="tt-edit-tip">💡 长按任意格子（时间 / 项目 / 课程）可直接修改，改完自动存到本机与云端</div>';
     html += '</div>';
