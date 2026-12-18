@@ -6198,36 +6198,7 @@ $('paperPrintBtn').addEventListener('click', () => {
     + '@page{size:A4 portrait;margin:0}'
     + 'html,body{margin:0!important;padding:0!important;width:210mm;height:auto;min-height:0;background:#fff;overflow:visible;position:relative}'
     + 'img{display:block;width:105mm!important;max-width:105mm!important;height:auto!important;max-height:none!important;object-fit:contain;object-position:top left;margin:0!important;padding:0;border:0;page-break-after:avoid;page-break-inside:avoid;break-inside:avoid;position:absolute;left:0;top:0}'
-    + '</style></head><body><img src="'+paper.data+'">
-<style id="student-weather-merged-heading-preview-three-v1">
-/* 天气表格左侧前两格合并，标题与刷新按钮置于合并格内 */
-#appRoot .tt-weather-head{
-  grid-column:1 / span 2 !important;
-  grid-row:1 !important;
-  display:flex !important;
-  align-items:center !important;
-  justify-content:center !important;
-  flex-direction:column !important;
-  gap:8px !important;
-  min-width:0 !important;
-  padding:8px 5px !important;
-  box-sizing:border-box !important;
-  background:#f6faf4 !important;
-  border-right:1px solid #d9d9d9 !important;
-  border-bottom:1px solid #d9d9d9 !important;
-}
-#appRoot .tt-weather-state-grid{grid-column:1 / -1 !important;}
-#appRoot .task-card.task-type-preview > .char-grid:not(.preview-recognize-grid){
-  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
-}
-@media(max-width:650px){
-  #appRoot .task-card.task-type-preview > .char-grid:not(.preview-recognize-grid){
-    grid-template-columns:repeat(3,minmax(0,1fr)) !important;
-  }
-}
-</style>
-
-</body></html>');
+    + '</style></head><body><img src="'+paper.data+'"></body></html>');
   doc.close();
 });
 $('uploadChinesePaperBtn').addEventListener('click', openChinesePaperPreview);
@@ -9982,7 +9953,6 @@ function saveTaskBlank(task, idx, value, soft){
 })();
 </script>
 
-
 <style id="student-weather-merged-heading-preview-three-v1">
 /* 天气表格左侧前两格合并，标题与刷新按钮置于合并格内 */
 #appRoot .tt-weather-head{
@@ -10010,7 +9980,6 @@ function saveTaskBlank(task, idx, value, soft){
   }
 }
 </style>
-
 </body></html>
 
 
@@ -10266,6 +10235,7 @@ function saveTaskBlank(task, idx, value, soft){
         const dow = weekdayOf(date);
         if(dow >= 1 && dow <= 5 && byDow[dow] == null) byDow[dow] = i;
       });
+
       for(let dow=1;dow<=5;dow++){
         const i = byDow[dow];
         if(i == null){
@@ -10288,8 +10258,8 @@ function saveTaskBlank(task, idx, value, soft){
         html += '</div>';
       }
       html += '<div class="tt-weather-state tt-weather-state-grid">天气数据：Open-Meteo · 每次点击“刷新天气”重新获取</div>';
-      html += '</div></div>';
     }
+    html += '</div></div>';
     html += '<div class="tt-edit-tip">💡 长按任意格子（时间 / 项目 / 课程）可直接修改，改完自动存到本机与云端</div>';
     html += '</div>';
     wrap.innerHTML = html;
